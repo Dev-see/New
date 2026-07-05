@@ -8,7 +8,17 @@ it is trivially testable.
 
 from __future__ import annotations
 
-PROVIDER_PREFIXES = {"openai", "anthropic", "gemini"}
+PROVIDER_PREFIXES = {
+    "openai",
+    "anthropic",
+    "gemini",
+    "groq",
+    "mistral",
+    "deepseek",
+    "openrouter",
+    "xai",
+    "ollama",
+}
 
 
 class UnknownModelError(ValueError):

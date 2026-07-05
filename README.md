@@ -1,9 +1,15 @@
 # AI Gateway
 
 One agent, any model. A unified, OpenAI-compatible gateway that lets a single
-tool-using agent run on **OpenAI, Anthropic (Claude), or Google Gemini** keys
-interchangeably — so the agent's core capabilities (terminal, test-running,
-file editing) stay identical no matter which provider backs it.
+tool-using agent run on many providers interchangeably — so the agent's core
+capabilities (terminal, test-running, file editing) stay identical no matter
+which model backs it, and other agents can wrap the gateway to call those same
+tools.
+
+**Providers:** OpenAI, Anthropic (Claude), Google Gemini (native adapters),
+plus Groq, Mistral, DeepSeek, OpenRouter, xAI (Grok) and local Ollama
+(OpenAI-compatible). Pick a model with a provider prefix (`groq/…`,
+`openrouter/…`) or a well-known name (`gpt-4o`, `claude-…`, `gemini-…`).
 
 ## Why
 
@@ -32,15 +38,48 @@ backend/  (FastAPI)
    /v1/agent              tool-using agent loop
    /v1/providers          set/inspect provider keys
    /v1/tools              list built-in agent tools
+   /v1/tools/execute      directly invoke a tool (for other agents)
       │
       ├─ routing.py         model name → provider
       ├─ providers/*        per-provider request/response adapters
       ├─ agent.py           provider-agnostic tool loop
-      └─ tools.py           run_shell · run_tests · read_file · write_file
+      ├─ tools.py           run_shell · run_tests · read_file · write_file
+      ├─ auth.py            optional bearer-token gate
+      └─ client.py          Python client (see gateway_cli.py)
 ```
 
 The built-in tools run inside a sandboxed workspace directory (path traversal
 outside it is blocked).
+
+## Using it from another agent
+
+Any agent can drive the gateway over HTTP. From Python:
+
+```python
+from app.client import GatewayClient
+
+with GatewayClient("http://localhost:8000") as gw:
+    gw.set_key("gemini", "…")                       # or seed via env
+    turn = gw.run_agent("gemini-1.5-pro", "create hi.txt then read it back")
+    print(turn.content)                             # terminal/file tools ran via Gemini
+
+    # or call a tool directly, no model involved:
+    gw.list_tools()
+```
+
+Or from the CLI:
+
+```bash
+python gateway_cli.py providers
+python gateway_cli.py run --model gpt-4o -v "run the tests in ."
+```
+
+## Auth
+
+Set `GATEWAY_API_TOKEN` to require `Authorization: Bearer <token>` on every
+`/v1/*` endpoint (`/health` stays open). Leave it unset for open local dev.
+Provider keys are seeded from env vars (`OPENAI_API_KEY`, `GROQ_API_KEY`, …) and
+can also be added/updated at runtime via `POST /v1/providers`.
 
 ## Run locally
 
@@ -68,7 +107,7 @@ npm run dev   # http://localhost:5173, proxies /v1 to the backend on :8000
 
 ```bash
 cd backend
-pytest                       # 68 unit tests
+pytest                       # 97 unit tests
 pytest --cov=app             # coverage report
 ruff check .                 # lint
 ```

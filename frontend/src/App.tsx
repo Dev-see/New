@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getProviders, getTools, runAgent } from "./api";
 import { Transcript } from "./components/Transcript";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { MODELS_BY_PROVIDER, PROVIDER_ACCENT, PROVIDER_LABELS } from "./models";
+import { MODELS_BY_PROVIDER, PROVIDER_ACCENT, PROVIDER_LABELS, providerForModel } from "./models";
 import type { ChatTurn, ProviderInfo, ToolSpec } from "./types";
 
 function useProviders() {
@@ -84,11 +84,7 @@ export default function App() {
     }
   }
 
-  const activeProvider = model.toLowerCase().startsWith("claude")
-    ? "anthropic"
-    : model.toLowerCase().startsWith("gemini")
-      ? "gemini"
-      : "openai";
+  const activeProvider = providerForModel(model);
 
   return (
     <div className="h-full flex text-slate-200 font-sans">
