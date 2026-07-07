@@ -15,7 +15,10 @@ driven by the heat model.
 
 ## Controls
 
-- **Tools:** Base (dip-coat), Dot, Stringer, Rake, Frit, Encase, Twist, Turn.
+- **Tools:** Base (dip-coat), Dot, Stringer, **Wig-wag** (back-and-forth zig-zag
+  of stringer), Rake, **Implode** (drop a stacked flower setup and collapse it into
+  a 3-D marble/flower), **Compress** (melt dots flush / marver the pattern smooth),
+  Frit, Encase, Twist, Turn.
 - **Torch & Heat:** toggle the torch (or hold **Space**). Glass must be hot
   (molten) before Rake/Twist will move it — just like real glass.
 - **Mandrel:** auto-rotate with adjustable speed, or scroll / drag with the Turn
