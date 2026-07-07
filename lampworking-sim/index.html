@@ -278,10 +278,13 @@ const TOOLS = [
   { id: "base",    name: "Base",     ico: "🎨", tip: "Dip-coat the whole bead in the selected glass color — your starting canvas." },
   { id: "dot",     name: "Dot",      ico: "⚫", tip: "Place a dot of glass. Stack dots + heat to sink them, or rake through for petals." },
   { id: "stringer",name: "Stringer", ico: "〰️", tip: "Draw thin trailed lines. Great for scrolls, spirals and cane work." },
-  { id: "rake",    name: "Rake",     ico: "🪛", tip: "Drag through hot glass to pull dots/lines into feathers, hearts and webs." },
+  { id: "wigwag",  name: "Wig-wag",  ico: "⚡", tip: "Drag to lay a tight back-and-forth zig-zag of stringer — then rake or twist it for wave & feather patterns." },
+  { id: "rake",    name: "Rake",     ico: "🪛", tip: "Drag through HOT glass to pull dots/lines into feathers, hearts and webs." },
+  { id: "implode", name: "Implode",  ico: "❋", tip: "Click on HOT glass to drop a stacked flower setup and implode it into a 3-D marble/flower." },
+  { id: "compress",name: "Compress", ico: "⬛", tip: "Drag over HOT glass to melt dots flush and compress the pattern smooth (marver/press)." },
   { id: "frit",    name: "Frit",     ico: "✨", tip: "Sprinkle crushed-glass specks for organic, speckled surfaces." },
   { id: "encase",  name: "Encase",   ico: "💧", tip: "Add a clear layer over your work — magnifies the design and adds gloss." },
-  { id: "twist",   name: "Twist",    ico: "🌀", tip: "Twist the whole surface while hot — turns straight lines into spirals." },
+  { id: "twist",   name: "Twist",    ico: "🌀", tip: "Twist the whole surface while HOT — turns straight lines into spirals." },
   { id: "rotate",  name: "Turn",     ico: "↔️", tip: "Drag left/right on the bead to rotate the mandrel by hand." },
 ];
 
@@ -490,6 +493,88 @@ function applyTwist(amount) {
   tctx.putImageData(out, 0, 0);
 }
 
+// --- Wig-wag: continuous perpendicular zig-zag of stringer ---
+let wwPrev = null, wwPhase = 0;
+function wigwagSeg(tx, ty, dx, dy, col, rad) {
+  const len = Math.hypot(dx, dy);
+  if (len < 0.001) { wwPrev = { tx, ty }; return; }
+  const ux = dx / len, uy = dy / len;      // drag direction (screen ~ tex ok)
+  const px = -uy, py = ux;                  // perpendicular
+  const amp = rad * 1.1, wl = Math.max(6, rad * 1.6);
+  const steps = Math.max(1, Math.ceil(len / 3));
+  tctx.strokeStyle = col; tctx.lineWidth = Math.max(2, rad * 0.28); tctx.lineCap = "round";
+  for (let i = 0; i < steps; i++) {
+    wwPhase += (3 / wl) * (len / steps) * Math.PI;
+    const f = (i + 1) / steps;
+    const bx = (wwPrev ? wwPrev.tx : tx) + dx * f;
+    const by = (wwPrev ? wwPrev.ty : ty) + dy * f;
+    const off = Math.sin(wwPhase) * amp;
+    const nx = bx + px * off, ny = by + py * off;
+    if (wwLastPt) {
+      withWrap(0, (o) => {
+        tctx.beginPath(); tctx.moveTo(wwLastPt.x + o, wwLastPt.y);
+        tctx.lineTo(nx + o, ny); tctx.stroke();
+      });
+    }
+    wwLastPt = { x: nx, y: ny };
+  }
+  wwPrev = { tx, ty };
+}
+let wwLastPt = null;
+
+// --- generic snapshot-based warp over a texture region (wrap-agnostic) ---
+function warpFlower(cx, cy, R, petals, amp, spin) {
+  const src = tctx.getImageData(0, 0, TW, TH);
+  const sd = src.data;
+  const out = tctx.getImageData(0, 0, TW, TH);
+  const od = out.data;
+  const x0 = Math.max(0, (cx - R) | 0), x1 = Math.min(TW, (cx + R) | 0);
+  const y0 = Math.max(0, (cy - R) | 0), y1 = Math.min(TH, (cy + R) | 0);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const ddx = x - cx, ddy = y - cy;
+      const dist = Math.hypot(ddx, ddy);
+      if (dist > R) continue;
+      let ang = Math.atan2(ddy, ddx);
+      const f = dist / R;
+      ang += spin * (1 - f);                          // swirl, stronger near centre
+      const srcDist = dist * (1 - amp * Math.cos(petals * ang)); // pinch rings into petals
+      const sx = mod(Math.round(cx + Math.cos(ang) * srcDist), TW);
+      const sy = clamp(Math.round(cy + Math.sin(ang) * srcDist), 0, TH - 1);
+      const si = (sy * TW + sx) * 4, di = (y * TW + x) * 4;
+      od[di] = sd[si]; od[di+1] = sd[si+1]; od[di+2] = sd[si+2]; od[di+3] = sd[si+3];
+    }
+  }
+  tctx.putImageData(out, 0, 0);
+}
+
+function implodeAt(tx, ty, col) {
+  // 1) stack a concentric "flower setup" of alternating glass + white
+  const R = S.brush * 1.6;
+  const rings = 6;
+  for (let i = rings; i >= 1; i--) {
+    const rr = R * (i / rings);
+    const c = (i % 2 === 0) ? col : "#f4f1ea";
+    withWrap(tx, (x) => { tctx.fillStyle = c; tctx.beginPath(); tctx.arc(x, ty, rr, 0, 7); tctx.fill(); });
+  }
+  withWrap(tx, (x) => { tctx.fillStyle = col; tctx.beginPath(); tctx.arc(x, ty, R * 0.16, 0, 7); tctx.fill(); });
+  // 2) implode: pinch the rings into petals with a slight swirl
+  warpFlower(tx, ty, R, 6, 0.5, 0.9);
+}
+
+function compressAt(tx, ty, rad) {
+  // melt dots flush + smear-blur the local pattern smooth (marver/press)
+  withWrap(tx, (x) => {
+    tctx.save();
+    tctx.beginPath(); tctx.arc(x, clamp(ty, 0, TH), rad, 0, 7); tctx.clip();
+    tctx.globalAlpha = 0.5;
+    const o = [[-2,0],[2,0],[0,-2],[0,2],[-1,-1],[1,1]];
+    for (const [ox, oy] of o) tctx.drawImage(tex, ox, oy);
+    tctx.restore();
+  });
+  tctx.globalAlpha = 1;
+}
+
 function coat(col) {
   tctx.globalCompositeOperation = "source-over";
   tctx.fillStyle = col;
@@ -567,6 +652,16 @@ function render(dt) {
     sctx.restore();
   }
   updateBadge();
+
+  if (performance.now() < coldMsgUntil) {
+    sctx.save();
+    sctx.globalAlpha = 0.92;
+    sctx.font = "600 16px 'Segoe UI', sans-serif";
+    sctx.textAlign = "center";
+    sctx.fillStyle = "#7fb0ff";
+    sctx.fillText("🧊 too cold to move glass — hold Space / torch on", VW/2, geom.y0 - 14);
+    sctx.restore();
+  }
 }
 
 function drawBackdrop() {
@@ -821,6 +916,17 @@ function actAt(mx, my, dxScreen, dyScreen) {
     case "stringer":
       if (p) { pushUndoOnce(); paintLineSeg(p.tx, p.ty, col, Math.max(2, rad*0.28), alpha); }
       break;
+    case "wigwag":
+      if (p) { pushUndoOnce(); wigwagSeg(p.tx, p.ty, dxScreen, dyScreen, col, rad); }
+      break;
+    case "implode":
+      if (p && S.heat > 0.45) { pushUndoOnce(); implodeAt(p.tx, p.ty, col); }
+      else if (p) coldFlash();
+      break;
+    case "compress":
+      if (p && S.heat > 0.35) { pushUndoOnce(); compressAt(p.tx, p.ty, rad); }
+      else if (p) coldFlash();
+      break;
     case "rake":
       if (p && S.heat > 0.35) { pushUndoOnce(); rakeAt(p.tx, p.ty, dxScreen, dyScreen, rad); }
       else if (p) coldFlash();
@@ -857,6 +963,7 @@ stage.addEventListener("pointerdown", e => {
   stage.setPointerCapture(e.pointerId);
   const p = getPt(e);
   drawing = true; strokeSnapshotted = false; lastLine = null; lastPt = p;
+  wwPrev = null; wwLastPt = null;
   if (S.tool === "rotate") { rotateDrag = { x: p.x, rot: S.rot }; return; }
   actAt(p.x, p.y, 0, 0);
 });
