@@ -30,23 +30,53 @@ and the built-in tools never need to know which provider is in use.
 ## Architecture
 
 ```
-frontend/ (React + Vite + Tailwind)
-   │  chat UI · provider-key settings · agent transcript
+frontend/ (React + Vite + Tailwind + Framer Motion)
+   │  animated chat UI · provider keys · subagents · MCP servers · transcript
    ▼
 backend/  (FastAPI)
    /v1/chat/completions   single-turn, OpenAI-compatible
-   /v1/agent              tool-using agent loop
+   /v1/agent              tool-using agent loop (optionally with subagents)
    /v1/providers          set/inspect provider keys
-   /v1/tools              list built-in agent tools
+   /v1/tools              list built-in + MCP-bridged agent tools
    /v1/tools/execute      directly invoke a tool (for other agents)
+   /v1/subagents          roster of specialist subagents (add/remove/run)
+   /v1/mcp/servers        connect/inspect stdio MCP servers
+   /v1/mcp/call           directly invoke a bridged MCP tool
       │
       ├─ routing.py         model name → provider
       ├─ providers/*        per-provider request/response adapters
       ├─ agent.py           provider-agnostic tool loop
+      ├─ subagents.py       specialist roster + delegating orchestrator
+      ├─ mcp.py             stdio MCP client + tool bridging
       ├─ tools.py           run_shell · run_tests · read_file · write_file
       ├─ auth.py            optional bearer-token gate
       └─ client.py          Python client (see gateway_cli.py)
 ```
+
+## Subagents
+
+The orchestrator is a top-level agent loop with one extra tool,
+`delegate_to_subagent`, so the model can hand focused work to a pre-prompted
+specialist and get its answer back. Four ship by default — `researcher`,
+`coder`, `reviewer`, `tester` — each with its own system prompt and step
+budget; register more at runtime via `POST /v1/subagents`. Every subagent runs
+the same provider-agnostic tool loop (and any bridged MCP tools), so it works
+on any provider. Toggle delegation from the UI header, the `use_subagents`
+flag on `/v1/agent`, or `--subagents` on the CLI. Delegations appear as
+expandable cards in the transcript.
+
+## MCP (Model Context Protocol)
+
+Connect local stdio MCP servers and their tools are bridged into the agent's
+namespace as `mcp_<server>_<tool>`, callable exactly like the built-ins:
+
+```bash
+python gateway_cli.py mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp
+python gateway_cli.py mcp list
+python gateway_cli.py tools           # now includes the bridged MCP tools
+```
+
+Or add one from the **MCP** tab in the UI.
 
 The built-in tools run inside a sandboxed workspace directory (path traversal
 outside it is blocked).

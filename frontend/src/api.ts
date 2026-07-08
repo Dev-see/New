@@ -1,4 +1,4 @@
-import type { AgentResponse, ProviderInfo, ToolSpec } from "./types";
+import type { AgentResponse, McpServerInfo, ProviderInfo, SubagentInfo, ToolSpec } from "./types";
 
 // In dev, Vite proxies these paths to the backend (see vite.config.ts).
 // Override with VITE_GATEWAY_URL to point at a remote gateway.
@@ -43,11 +43,45 @@ export async function runAgent(
   model: string,
   messages: { role: string; content: string }[],
   maxSteps = 8,
+  useSubagents = false,
 ): Promise<AgentResponse> {
   const resp = await fetch(`${BASE}/v1/agent`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, max_steps: maxSteps }),
+    body: JSON.stringify({ model, messages, max_steps: maxSteps, use_subagents: useSubagents }),
   });
   return jsonOrThrow<AgentResponse>(resp);
+}
+
+export async function getSubagents(): Promise<SubagentInfo[]> {
+  const resp = await fetch(`${BASE}/v1/subagents`);
+  const data = await jsonOrThrow<{ subagents: SubagentInfo[] }>(resp);
+  return data.subagents;
+}
+
+export async function getMcpServers(): Promise<McpServerInfo[]> {
+  const resp = await fetch(`${BASE}/v1/mcp/servers`);
+  const data = await jsonOrThrow<{ servers: McpServerInfo[] }>(resp);
+  return data.servers;
+}
+
+export async function addMcpServer(
+  name: string,
+  command: string,
+  args: string[],
+): Promise<string[]> {
+  const resp = await fetch(`${BASE}/v1/mcp/servers`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, command, args }),
+  });
+  const data = await jsonOrThrow<{ tools: string[] }>(resp);
+  return data.tools;
+}
+
+export async function removeMcpServer(name: string): Promise<void> {
+  const resp = await fetch(`${BASE}/v1/mcp/servers/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+  });
+  await jsonOrThrow(resp);
 }

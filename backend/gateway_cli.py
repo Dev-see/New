@@ -29,10 +29,17 @@ def _print_transcript(transcript: list[dict]) -> None:
             snippet = event["content"].strip().splitlines()
             head = snippet[0] if snippet else ""
             print(f"  \u25c2 {head}")
+        elif event["type"] == "delegation":
+            print(f"  \u21b3 [{event['subagent']}] {event['task']}")
+            head = (event.get("result") or "").strip().splitlines()
+            if head:
+                print(f"    \u25c2 {head[0]}")
 
 
 def cmd_run(client: GatewayClient, args: argparse.Namespace) -> int:
-    turn = client.run_agent(args.model, args.prompt, max_steps=args.max_steps)
+    turn = client.run_agent(
+        args.model, args.prompt, max_steps=args.max_steps, use_subagents=args.subagents
+    )
     print(f"[{turn.provider} / {turn.model}]")
     if args.verbose:
         _print_transcript(turn.transcript)
@@ -59,6 +66,41 @@ def cmd_set_key(client: GatewayClient, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_subagents(client: GatewayClient, _: argparse.Namespace) -> int:
+    for s in client.list_subagents():
+        model = f" (model: {s['model']})" if s.get("model") else ""
+        print(f"  {s['name']}{model}: {s['description']}")
+    return 0
+
+
+def cmd_delegate(client: GatewayClient, args: argparse.Namespace) -> int:
+    turn = client.run_subagent(args.subagent, args.task, args.model)
+    print(f"[{turn.provider} / {args.subagent}]")
+    if args.verbose:
+        _print_transcript(turn.transcript)
+    print(turn.content)
+    return 0
+
+
+def cmd_mcp(client: GatewayClient, args: argparse.Namespace) -> int:
+    if args.mcp_command == "list":
+        servers = client.list_mcp_servers()
+        if not servers:
+            print("  (no MCP servers connected)")
+        for s in servers:
+            status = "up" if s["alive"] else "down"
+            print(f"  [{status}] {s['name']}: {s['command']} {' '.join(s['args'])}")
+            for t in s["tools"]:
+                print(f"      \u2192 {t}")
+    elif args.mcp_command == "add":
+        tools = client.add_mcp_server(args.name, args.server_command, args.args)
+        print(f"connected {args.name} ({len(tools)} tools: {', '.join(tools)})")
+    elif args.mcp_command == "remove":
+        client.remove_mcp_server(args.name)
+        print(f"disconnected {args.name}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="AI Gateway CLI client")
     parser.add_argument("--url", default="http://localhost:8000", help="Gateway base URL")
@@ -68,6 +110,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("prompt", help="The user prompt")
     run.add_argument("--model", default="gpt-4o")
     run.add_argument("--max-steps", type=int, default=8)
+    run.add_argument(
+        "--subagents", action="store_true", help="Let the agent delegate to subagents"
+    )
     run.add_argument("-v", "--verbose", action="store_true", help="Print the tool transcript")
     run.set_defaults(func=cmd_run)
 
@@ -81,6 +126,29 @@ def build_parser() -> argparse.ArgumentParser:
     set_key.add_argument("--provider", required=True)
     set_key.add_argument("--api-key", required=True)
     set_key.set_defaults(func=cmd_set_key)
+
+    subagents = sub.add_parser("subagents", help="List the subagent roster")
+    subagents.set_defaults(func=cmd_subagents)
+
+    delegate = sub.add_parser("delegate", help="Run a single subagent directly")
+    delegate.add_argument("subagent", help="Subagent name (e.g. researcher, coder)")
+    delegate.add_argument("task", help="The task to delegate")
+    delegate.add_argument("--model", default="gpt-4o")
+    delegate.add_argument("-v", "--verbose", action="store_true")
+    delegate.set_defaults(func=cmd_delegate)
+
+    mcp = sub.add_parser("mcp", help="Manage MCP servers")
+    mcp_sub = mcp.add_subparsers(dest="mcp_command", required=True)
+    mcp_list = mcp_sub.add_parser("list", help="List connected MCP servers")
+    mcp_list.set_defaults(func=cmd_mcp)
+    mcp_add = mcp_sub.add_parser("add", help="Connect a stdio MCP server")
+    mcp_add.add_argument("name")
+    mcp_add.add_argument("server_command", help="Executable to launch")
+    mcp_add.add_argument("args", nargs="*", help="Arguments for the executable")
+    mcp_add.set_defaults(func=cmd_mcp)
+    mcp_remove = mcp_sub.add_parser("remove", help="Disconnect an MCP server")
+    mcp_remove.add_argument("name")
+    mcp_remove.set_defaults(func=cmd_mcp)
 
     return parser
 
