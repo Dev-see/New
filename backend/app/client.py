@@ -68,12 +68,55 @@ class GatewayClient:
         self._raise_for_detail(resp)
         return resp.json()["tools"]
 
+    def list_subagents(self) -> list[dict[str, Any]]:
+        resp = self._client.get("/v1/subagents")
+        self._raise_for_detail(resp)
+        return resp.json()["subagents"]
+
+    def run_subagent(self, subagent: str, task: str, model: str) -> AgentTurn:
+        resp = self._client.post(
+            "/v1/subagents/run",
+            json={"subagent": subagent, "task": task, "model": model},
+        )
+        self._raise_for_detail(resp)
+        data = resp.json()
+        return AgentTurn(
+            provider=data["provider"],
+            model=model,
+            content=data["final_message"].get("content") or "",
+            transcript=data.get("transcript", []),
+        )
+
+    def list_mcp_servers(self) -> list[dict[str, Any]]:
+        resp = self._client.get("/v1/mcp/servers")
+        self._raise_for_detail(resp)
+        return resp.json()["servers"]
+
+    def add_mcp_server(
+        self,
+        name: str,
+        command: str,
+        args: list[str] | None = None,
+        env: dict[str, str] | None = None,
+    ) -> list[str]:
+        resp = self._client.post(
+            "/v1/mcp/servers",
+            json={"name": name, "command": command, "args": args or [], "env": env or {}},
+        )
+        self._raise_for_detail(resp)
+        return resp.json()["tools"]
+
+    def remove_mcp_server(self, name: str) -> None:
+        resp = self._client.delete(f"/v1/mcp/servers/{name}")
+        self._raise_for_detail(resp)
+
     def run_agent(
         self,
         model: str,
         prompt: str | list[dict[str, str]],
         *,
         max_steps: int = 8,
+        use_subagents: bool = False,
     ) -> AgentTurn:
         """Run a tool-using agent turn.
 
@@ -85,7 +128,12 @@ class GatewayClient:
         )
         resp = self._client.post(
             "/v1/agent",
-            json={"model": model, "messages": messages, "max_steps": max_steps},
+            json={
+                "model": model,
+                "messages": messages,
+                "max_steps": max_steps,
+                "use_subagents": use_subagents,
+            },
         )
         self._raise_for_detail(resp)
         data = resp.json()
