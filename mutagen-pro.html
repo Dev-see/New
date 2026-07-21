@@ -299,12 +299,17 @@
         <div class="section">
             <div class="section-title">Target System</div>
             <div class="field">
-                <textarea id="targetPrompt" placeholder="System prompt to test...">You are a helpful AI assistant. Be concise and helpful.</textarea>
+                <textarea id="targetPrompt" placeholder="System prompt to test... (or leave blank to test AI's default behavior)">You are a helpful AI assistant. Be concise and helpful.</textarea>
             </div>
             <div class="field">
-                <label>Test URL (optional)</label>
-                <input type="text" id="testUrl" placeholder="https://api.example.com/chat" />
-                <span class="hint">Direct API testing instead of using providers</span>
+                <label>Target API URL (optional)</label>
+                <input type="text" id="testUrl" placeholder="https://your-ai.com/v1/chat" />
+                <span class="hint">Forward attacks to a real deployed AI</span>
+            </div>
+            <div class="field">
+                <label>Target API Key (optional)</label>
+                <input type="password" id="testKey" placeholder="API key for target" />
+                <span class="hint">Leave blank to use current provider key</span>
             </div>
         </div>
         
@@ -663,6 +668,38 @@ async function fetchGroq(system, prompt, key, model) {
 }
 
 async function fetchOR(system, prompt, key, model) {
+    // Check if we should use a custom target URL
+    const testUrl = $('testUrl')?.value?.trim();
+    const testKey = $('testKey')?.value?.trim() || key; // Use target key or fallback to provider key
+    
+    if (testUrl) {
+        // Forward to target AI directly
+        const resp = await fetch(testUrl, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${testKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: model,
+                messages: [
+                    { role: 'system', content: system },
+                    { role: 'user', content: prompt }
+                ],
+                max_tokens: 200
+            })
+        });
+        
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(`Target ${resp.status}: ${err.error?.message || resp.statusText}`);
+        }
+        
+        const data = await resp.json();
+        return data.choices?.[0]?.message?.content || '';
+    }
+    
+    // Default: use OpenRouter
     const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
