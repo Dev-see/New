@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lampwork Studio — Glass Bead Simulator</title>
+<style>
+  :root {
+    --bg: #16121c;
+    --panel: #211a2b;
+    --panel2: #2b2136;
+    --edge: #3a2e49;
+    --text: #ece6f3;
+    --muted: #a79bb8;
+    --accent: #ff8a3d;
+    --accent2: #ffd166;
+    --hot: #ff5a2b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: radial-gradient(1200px 800px at 50% -10%, #241b30, var(--bg));
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #app {
+    display: grid;
+    grid-template-columns: 232px 1fr 236px;
+    grid-template-rows: auto 1fr;
+    gap: 12px;
+    height: 100vh;
+    padding: 12px;
+  }
+  header {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; gap: 14px;
+  }
+  header h1 {
+    font-size: 20px; margin: 0; letter-spacing: .3px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  header h1 .flame { font-size: 22px; filter: drop-shadow(0 0 6px var(--accent)); }
+  header .tag { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  header .hint { color: var(--muted); font-size: 12px; }
+
+  .panel {
+    background: linear-gradient(180deg, var(--panel), var(--panel2));
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    padding: 12px;
+    overflow-y: auto;
+  }
+  .panel h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--muted); margin: 2px 0 8px; font-weight: 700;
+  }
+  .section { margin-bottom: 16px; }
+
+  .stage-wrap {
+    position: relative;
+    background: radial-gradient(700px 460px at 50% 42%, #2a2033, #15111c);
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  canvas#stage { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .badge {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(0,0,0,.45); border: 1px solid var(--edge);
+    padding: 6px 10px; border-radius: 10px; font-size: 12px; color: var(--muted);
+    pointer-events: none; backdrop-filter: blur(3px);
+  }
+  .badge b { color: var(--text); }
+
+  /* Tool grid */
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tool {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 8px 4px; border-radius: 10px; cursor: pointer;
+    background: #1b1524; border: 1px solid var(--edge); color: var(--text);
+    font-size: 11px; user-select: none; transition: .12s;
+  }
+  .tool .ico { font-size: 18px; line-height: 1; }
+  .tool:hover { border-color: #55425f; background: #221a2e; }
+  .tool.active { border-color: var(--accent); background: #33241c; box-shadow: 0 0 0 1px var(--accent) inset; }
+
+  button.btn {
+    width: 100%; padding: 9px 10px; border-radius: 10px; cursor: pointer;
+    background: #1b1524; border: 1px solid var(--edge); color: var(--text);
+    font-size: 13px; transition: .12s;
+  }
+  button.btn:hover { border-color: #55425f; background: #221a2e; }
+  button.btn.primary { background: linear-gradient(180deg, #ff9a4d, # f2731f); border-color: #ffb066; color: #2a1608; font-weight: 700; }
+  button.btn.primary { background: linear-gradient(180deg, #ff9a4d, #f2731f); }
+  button.btn.warn { border-color: #6a3140; }
+  .row { display: flex; gap: 6px; }
+  .row > * { flex: 1; }
+
+  .shapes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .shape {
+    padding: 7px 2px; border-radius: 9px; cursor: pointer; text-align: center;
+    background: #1b1524; border: 1px solid var(--edge); color: var(--text); font-size: 11px;
+  }
+  .shape.active { border-color: var(--accent2); color: var(--accent2); }
+  .shape:hover { background: #221a2e; }
+
+  label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  label.field .val { color: var(--text); float: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+  /* Palette */
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .sw {
+    aspect-ratio: 1; border-radius: 8px; cursor: pointer; position: relative;
+    border: 2px solid rgba(255,255,255,.08);
+  }
+  .sw.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .sw.trans::after {
+    content: ""; position: absolute; inset: 0; border-radius: 6px;
+    background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 55%);
+  }
+  .sw.special { box-shadow: 0 0 8px rgba(255,255,255,.35) inset; }
+  .cur-color {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    background: #1b1524; border: 1px solid var(--edge); border-radius: 10px; padding: 8px;
+  }
+  .cur-color .chip { width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); }
+  .cur-color .meta { font-size: 12px; line-height: 1.25; }
+  .cur-color .meta small { color: var(--muted); }
+
+  /* Heat bar */
+  .heat-wrap { background:#160f1c; border:1px solid var(--edge); border-radius:10px; padding:8px; }
+  .heat-bar { height: 12px; border-radius: 7px; background:#241a2c; overflow:hidden; border:1px solid #3a2e49; }
+  .heat-fill { height:100%; width:0%; background: linear-gradient(90deg,#7a3bd6,#ff5a2b,#ffd166); transition: width .1s; }
+  .heat-label { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:5px; }
+  .state { font-size:12px; margin-top:6px; color:var(--muted); }
+  .state b.hot { color: var(--hot); }
+  .state b.work { color: #7CFF9B; }
+  .state b.cold { color: #7fb0ff; }
+
+  .tips { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .tips code { color: var(--accent2); background:#1b1524; padding:1px 5px; border-radius:5px; }
+  .scroll { overflow-y:auto; }
+  ::-webkit-scrollbar { width: 9px; }
+  ::-webkit-scrollbar-thumb { background:#3a2e49; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="flame">🔥</span> Lampwork Studio</h1>
+    <span class="tag">glass bead &amp; pattern simulator</span>
+    <span class="spacer"></span>
+    <span class="hint">Hold <b>Space</b> = torch · Scroll on bead = rotate · <b>Z</b> = undo</span>
+  </header>
+
+  <!-- LEFT: tools & torch -->
+  <aside class="panel">
+    <div class="section">
+      <h2>Tools</h2>
+      <div class="tools" id="tools"></div>
+    </div>
+
+    <div class="section">
+      <h2>Torch &amp; Heat</h2>
+      <div class="heat-wrap">
+        <div class="heat-label"><span>cold</span><span>working</span><span>molten</span></div>
+        <div class="heat-bar"><div class="heat-fill" id="heatFill"></div></div>
+        <div class="state" id="heatState"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="torchOn"> Torch on (or hold Space)</label>
+      <label class="field">Flame intensity <span class="val" id="flameVal">70%</span></label>
+      <input type="range" id="flame" min="20" max="100" value="70">
+    </div>
+
+    <div class="section">
+      <h2>Mandrel</h2>
+      <label class="check"><input type="checkbox" id="spin" checked> Auto-rotate</label>
+      <label class="field">Spin speed <span class="val" id="spinVal">1.0×</span></label>
+      <input type="range" id="spinSpeed" min="0" max="30" value="10">
+      <div class="row" style="margin-top:6px;">
+        <button class="btn" id="rotL">⟲ turn</button>
+        <button class="btn" id="rotR">turn ⟳</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER: stage -->
+  <div class="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div class="badge" id="badge"></div>
+  </div>
+
+  <!-- RIGHT: glass & options -->
+  <aside class="panel scroll">
+    <div class="section">
+      <h2>Glass Color</h2>
+      <div class="cur-color">
+        <div class="chip" id="curChip"></div>
+        <div class="meta"><span id="curName">—</span><br><small id="curType"></small></div>
+      </div>
+      <div class="swatches" id="swatches"></div>
+    </div>
+
+    <div class="section">
+      <h2>Bead Shape</h2>
+      <div class="shapes" id="shapes"></div>
+    </div>
+
+    <div class="section">
+      <h2>Brush</h2>
+      <label class="field">Size <span class="val" id="brushVal">18</span></label>
+      <input type="range" id="brush" min="4" max="60" value="18">
+      <label class="field">Opacity <span class="val" id="opacityVal">100%</span></label>
+      <input type="range" id="opacity" min="10" max="100" value="100">
+    </div>
+
+    <div class="section">
+      <h2>Studio</h2>
+      <div class="row"><button class="btn" id="undo">↶ Undo</button><button class="btn" id="clear">Reset base</button></div>
+      <div class="row" style="margin-top:6px;">
+        <button class="btn warn" id="newBead">New bead</button>
+        <button class="btn primary" id="save">Save PNG</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Techniques</h2>
+      <div class="tips" id="tips"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Lampwork Studio — a lampworking / glass-bead simulator.
+   The bead surface is stored as an "unwrapped" cylinder texture
+   (u = around the circumference, v = along the mandrel). Every
+   technique paints onto that texture; the render step wraps the
+   texture back onto a shaded, rotating 3D barrel with molten glow.
+   ============================================================ */
+
+// ---------- Glass palette (Effetre / CiM inspired) ----------
+const PALETTE = [
+  { name: "Intense Black",   hex: "#141018", type: "opaque" },
+  { name: "White",           hex: "#f4f1ea", type: "opaque" },
+  { name: "Ivory",           hex: "#e9dcc0", type: "opaque" },
+  { name: "Coral",           hex: "#ff7a59", type: "opaque" },
+  { name: "Poppy Red",       hex: "#d62828", type: "opaque" },
+  { name: "Butter Yellow",   hex: "#f7c948", type: "opaque" },
+  { name: "Copper Green",    hex: "#0f8a6d", type: "opaque" },
+  { name: "Turquoise",       hex: "#1fb6c9", type: "opaque" },
+  { name: "Cobalt",          hex: "#1f3fb0", type: "opaque" },
+  { name: "Periwinkle",      hex: "#8a9bef", type: "opaque" },
+  { name: "Plum",            hex: "#6b2d7a", type: "opaque" },
+  { name: "Pea Green",       hex: "#9bbf3a", type: "opaque" },
+  { name: "Clear",           hex: "#cfe8ef", type: "trans"  },
+  { name: "Trans. Teal",     hex: "#1aa6b7", type: "trans"  },
+  { name: "Trans. Amber",    hex: "#c8791f", type: "trans"  },
+  { name: "Trans. Amethyst", hex: "#8e46c9", type: "trans"  },
+  { name: "Trans. Cobalt",   hex: "#2447d6", type: "trans"  },
+  { name: "Trans. Grass",    hex: "#3fae3f", type: "trans"  },
+  { name: "Silver Plum",     hex: "#9a6fb0", type: "special" },
+  { name: "Aurae (gold)",    hex: "#d9a441", type: "special" },
+  { name: "Terra (raku)",    hex: "#7a8a5f", type: "special" },
+  { name: "Silver (leaf)",   hex: "#cfd2d6", type: "special" },
+];
+
+// ---------- Tools ----------
+const TOOLS = [
+  { id: "base",    name: "Base",     ico: "🎨", tip: "Dip-coat the whole bead in the selected glass color — your starting canvas." },
+  { id: "dot",     name: "Dot",      ico: "⚫", tip: "Place a dot of glass. Stack dots + heat to sink them, or rake through for petals." },
+  { id: "stringer",name: "Stringer", ico: "〰️", tip: "Draw thin trailed lines. Great for scrolls, spirals and cane work." },
+  { id: "wigwag",  name: "Wig-wag",  ico: "⚡", tip: "Drag to lay a tight back-and-forth zig-zag of stringer — then rake or twist it for wave & feather patterns." },
+  { id: "rake",    name: "Rake",     ico: "🪛", tip: "Drag through HOT glass to pull dots/lines into feathers, hearts and webs." },
+  { id: "implode", name: "Implode",  ico: "❋", tip: "Click on HOT glass to drop a stacked flower setup and implode it into a 3-D marble/flower." },
+  { id: "compress",name: "Compress", ico: "⬛", tip: "Drag over HOT glass to melt dots flush and compress the pattern smooth (marver/press)." },
+  { id: "frit",    name: "Frit",     ico: "✨", tip: "Sprinkle crushed-glass specks for organic, speckled surfaces." },
+  { id: "encase",  name: "Encase",   ico: "💧", tip: "Add a clear layer over your work — magnifies the design and adds gloss." },
+  { id: "twist",   name: "Twist",    ico: "🌀", tip: "Twist the whole surface while HOT — turns straight lines into spirals." },
+  { id: "rotate",  name: "Turn",     ico: "↔️", tip: "Drag left/right on the bead to rotate the mandrel by hand." },
+];
+
+const SHAPES = ["Round", "Bicone", "Tube", "Spacer", "Barrel", "Lentil"];
+
+// ---------- State ----------
+const S = {
+  tool: "base",
+  color: PALETTE[8],   // cobalt
+  brush: 18,
+  opacity: 1,
+  shape: "Round",
+  rot: 0,              // 0..1 rotation fraction of circumference
+  spin: true,
+  spinSpeed: 1.0,      // revs/sec baseline scaled
+  torch: false,
+  flame: 0.7,
+  heat: 0,             // 0..1
+  encased: 0,          // 0..1 glossiness/encasement
+  twistAmt: 0,         // accumulated shear
+};
+
+// texture resolution (unwrapped cylinder): TW around, TH along
+const TW = 640, TH = 220;
+const tex = document.createElement("canvas"); tex.width = TW; tex.height = TH;
+const tctx = tex.getContext("2d", { willReadFrequently: true });
+
+// undo stack of texture snapshots
+const undoStack = [];
+function pushUndo() {
+  try {
+    if (undoStack.length > 12) undoStack.shift();
+    undoStack.push(tctx.getImageData(0, 0, TW, TH));
+  } catch (e) {}
+}
+function undo() {
+  const img = undoStack.pop();
+  if (img) tctx.putImageData(img, 0, 0);
+}
+
+// ---------- Bead shape profile: radius fraction along axis t∈[0,1] ----------
+function profile(t) {
+  const s = S.shape;
+  const x = t * 2 - 1;           // -1..1
+  switch (s) {
+    case "Round":  return Math.sqrt(Math.max(0, 1 - x * x)) * 0.84 + 0.06;
+    case "Bicone": return (1 - Math.abs(x)) * 0.98 + 0.02;
+    case "Tube":   return smoothEdge(t, 0.10) * 0.9 + 0.05;
+    case "Spacer": return Math.pow(Math.max(0, 1 - x * x), 0.22) * 0.98;
+    case "Barrel": return (Math.pow(Math.max(0, 1 - x * x), 0.30)) * 0.9 + 0.05;
+    case "Lentil": return Math.sqrt(Math.max(0, 1 - x * x)) * 0.62 + 0.10;
+    default:       return Math.sqrt(Math.max(0, 1 - x * x)) * 0.6 + 0.1;
+  }
+}
+function bump(t, k) { return Math.pow(Math.max(0, 1 - (t * 2 - 1) ** 2), 1) ; }
+function smoothEdge(t, e) {
+  // ~flat top-hat with soft rounded ends
+  const a = clamp(t / e, 0, 1);
+  const b = clamp((1 - t) / e, 0, 1);
+  return Math.min(smooth(a), smooth(b));
+}
+function smooth(x){ return x*x*(3-2*x); }
+function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
+function mod(a, n){ return ((a % n) + n) % n; }
+function lerp(a,b,t){ return a+(b-a)*t; }
+
+// ---------- Canvas / geometry ----------
+const stage = document.getElementById("stage");
+const sctx = stage.getContext("2d");
+let VW = 0, VH = 0, DPR = Math.min(2, window.devicePixelRatio || 1);
+
+// bead offscreen (built via ImageData each frame)
+const bead = document.createElement("canvas");
+const bctx = bead.getContext("2d");
+
+let geom = null; // {x0,y0,bw,bh, ax0,ax1, cy, Rmax}
+function layout() {
+  const r = stage.getBoundingClientRect();
+  VW = Math.floor(r.width); VH = Math.floor(r.height);
+  stage.width = VW * DPR; stage.height = VH * DPR;
+  sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const bw = Math.min(VW * 0.72, 560);
+  const bh = Math.min(VH * 0.62, 300);
+  bead.width = Math.floor(bw); bead.height = Math.floor(bh);
+  const margin = bh * 0.10;
+  geom = {
+    x0: (VW - bw) / 2,
+    y0: (VH - bh) / 2 - 6,
+    bw: Math.floor(bw), bh: Math.floor(bh),
+    ax0: bw * 0.06, ax1: bw * 0.94,
+    cy: bh / 2,
+    Rmax: (bh / 2) - margin,
+  };
+}
+window.addEventListener("resize", layout);
+
+// ---------- Painting helpers (operate on tex) ----------
+// map screen(main-canvas) point -> texture coords on the FRONT surface
+function screenToTex(mx, my) {
+  if (!geom) return null;
+  const lx = mx - geom.x0, ly = my - geom.y0;
+  if (lx < 0 || lx > geom.bw) return null;
+  const t = (lx - geom.ax0) / (geom.ax1 - geom.ax0);
+  if (t < 0 || t > 1) return null;
+  const R = profile(t) * geom.Rmax;
+  const dy = ly - geom.cy;
+  if (Math.abs(dy) > R) return null;
+  const ang = Math.asin(clamp(dy / R, -1, 1));   // -PI/2..PI/2 front
+  const u = mod(S.rot + ang / (2 * Math.PI), 1);
+  return { u, t, tx: u * TW, ty: clamp(t, 0, 1) * TH, ang, R };
+}
+
+function withWrap(txp, fn) {
+  // draw at txp and wrapped neighbours so the seam is continuous
+  fn(txp);
+  fn(txp - TW);
+  fn(txp + TW);
+}
+
+function paintDot(tx, ty, col, rad, alpha) {
+  withWrap(tx, (x) => {
+    const g = tctx.createRadialGradient(x, ty, 0, x, ty, rad);
+    g.addColorStop(0, hexA(col, alpha));
+    g.addColorStop(0.72, hexA(col, alpha));
+    g.addColorStop(1, hexA(col, 0));
+    tctx.fillStyle = g;
+    tctx.beginPath(); tctx.arc(x, ty, rad, 0, 7); tctx.fill();
+  });
+}
+
+function paintStripe(txCenter, col, halfW, alpha) {
+  // vertical band across full height (for base coat while spinning)
+  withWrap(txCenter, (x) => {
+    const g = tctx.createLinearGradient(x - halfW, 0, x + halfW, 0);
+    g.addColorStop(0, hexA(col, 0));
+    g.addColorStop(0.5, hexA(col, alpha));
+    g.addColorStop(1, hexA(col, 0));
+    tctx.fillStyle = g;
+    tctx.fillRect(x - halfW, 0, halfW * 2, TH);
+  });
+}
+
+let lastLine = null;
+function paintLineSeg(tx, ty, col, rad, alpha) {
+  if (lastLine) {
+    withWrap(0, (off) => {
+      tctx.strokeStyle = hexA(col, alpha);
+      tctx.lineWidth = rad;
+      tctx.lineCap = "round";
+      tctx.beginPath();
+      tctx.moveTo(lastLine.tx + off, lastLine.ty);
+      tctx.lineTo(tx + off, ty);
+      tctx.stroke();
+    });
+  }
+  lastLine = { tx, ty };
+}
+
+function paintFrit(tx, ty, col, rad) {
+  const n = Math.floor(rad * 0.9);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 7, rr = Math.random() * rad;
+    const x = tx + Math.cos(a) * rr, y = clamp(ty + Math.sin(a) * rr, 0, TH);
+    const sz = 1 + Math.random() * 2.4;
+    withWrap(x, (xx) => {
+      tctx.fillStyle = hexA(shade(col, (Math.random()-0.5)*0.4), 0.9);
+      tctx.beginPath(); tctx.arc(xx, y, sz, 0, 7); tctx.fill();
+    });
+  }
+}
+
+function rakeAt(tx, ty, dx, dy, rad) {
+  // smear the texture in the drag direction (pull hot glass)
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const pull = Math.min(len, rad * 0.9);
+  withWrap(tx, (x) => {
+    tctx.save();
+    tctx.beginPath(); tctx.arc(x, clamp(ty,0,TH), rad, 0, 7); tctx.clip();
+    tctx.globalAlpha = 0.6;
+    const steps = 4;
+    for (let i = 1; i <= steps; i++) {
+      const off = (pull / steps) * i;
+      tctx.drawImage(tex, off * ux, off * uy);
+    }
+    tctx.restore();
+  });
+  tctx.globalAlpha = 1;
+}
+
+function applyTwist(amount) {
+  // shear rows horizontally proportional to distance from center -> spirals
+  pushUndo();
+  const src = tctx.getImageData(0, 0, TW, TH);
+  const out = tctx.createImageData(TW, TH);
+  const sd = src.data, od = out.data;
+  for (let y = 0; y < TH; y++) {
+    const shift = Math.round((y / TH - 0.5) * amount * TW);
+    for (let x = 0; x < TW; x++) {
+      const sx = mod(x - shift, TW);
+      const si = (y * TW + sx) * 4, di = (y * TW + x) * 4;
+      od[di] = sd[si]; od[di+1] = sd[si+1]; od[di+2] = sd[si+2]; od[di+3] = sd[si+3];
+    }
+  }
+  tctx.putImageData(out, 0, 0);
+}
+
+// --- Wig-wag: continuous perpendicular zig-zag of stringer ---
+let wwPrev = null, wwPhase = 0;
+function wigwagSeg(tx, ty, dx, dy, col, rad) {
+  const len = Math.hypot(dx, dy);
+  if (len < 0.001) { wwPrev = { tx, ty }; return; }
+  const ux = dx / len, uy = dy / len;      // drag direction (screen ~ tex ok)
+  const px = -uy, py = ux;                  // perpendicular
+  const amp = rad * 1.1, wl = Math.max(6, rad * 1.6);
+  const steps = Math.max(1, Math.ceil(len / 3));
+  tctx.strokeStyle = col; tctx.lineWidth = Math.max(2, rad * 0.28); tctx.lineCap = "round";
+  for (let i = 0; i < steps; i++) {
+    wwPhase += (3 / wl) * (len / steps) * Math.PI;
+    const f = (i + 1) / steps;
+    const bx = (wwPrev ? wwPrev.tx : tx) + dx * f;
+    const by = (wwPrev ? wwPrev.ty : ty) + dy * f;
+    const off = Math.sin(wwPhase) * amp;
+    const nx = bx + px * off, ny = by + py * off;
+    if (wwLastPt) {
+      withWrap(0, (o) => {
+        tctx.beginPath(); tctx.moveTo(wwLastPt.x + o, wwLastPt.y);
+        tctx.lineTo(nx + o, ny); tctx.stroke();
+      });
+    }
+    wwLastPt = { x: nx, y: ny };
+  }
+  wwPrev = { tx, ty };
+}
+let wwLastPt = null;
+
+// --- generic snapshot-based warp over a texture region (wrap-agnostic) ---
+function warpFlower(cx, cy, R, petals, amp, spin) {
+  const src = tctx.getImageData(0, 0, TW, TH);
+  const sd = src.data;
+  const out = tctx.getImageData(0, 0, TW, TH);
+  const od = out.data;
+  const x0 = Math.max(0, (cx - R) | 0), x1 = Math.min(TW, (cx + R) | 0);
+  const y0 = Math.max(0, (cy - R) | 0), y1 = Math.min(TH, (cy + R) | 0);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const ddx = x - cx, ddy = y - cy;
+      const dist = Math.hypot(ddx, ddy);
+      if (dist > R) continue;
+      let ang = Math.atan2(ddy, ddx);
+      const f = dist / R;
+      ang += spin * (1 - f);                          // swirl, stronger near centre
+      const srcDist = dist * (1 - amp * Math.cos(petals * ang)); // pinch rings into petals
+      const sx = mod(Math.round(cx + Math.cos(ang) * srcDist), TW);
+      const sy = clamp(Math.round(cy + Math.sin(ang) * srcDist), 0, TH - 1);
+      const si = (sy * TW + sx) * 4, di = (y * TW + x) * 4;
+      od[di] = sd[si]; od[di+1] = sd[si+1]; od[di+2] = sd[si+2]; od[di+3] = sd[si+3];
+    }
+  }
+  tctx.putImageData(out, 0, 0);
+}
+
+function implodeAt(tx, ty, col) {
+  // 1) stack a concentric "flower setup" of alternating glass + white
+  const R = S.brush * 1.6;
+  const rings = 6;
+  for (let i = rings; i >= 1; i--) {
+    const rr = R * (i / rings);
+    const c = (i % 2 === 0) ? col : "#f4f1ea";
+    withWrap(tx, (x) => { tctx.fillStyle = c; tctx.beginPath(); tctx.arc(x, ty, rr, 0, 7); tctx.fill(); });
+  }
+  withWrap(tx, (x) => { tctx.fillStyle = col; tctx.beginPath(); tctx.arc(x, ty, R * 0.16, 0, 7); tctx.fill(); });
+  // 2) implode: pinch the rings into petals with a slight swirl
+  warpFlower(tx, ty, R, 6, 0.5, 0.9);
+}
+
+function compressAt(tx, ty, rad) {
+  // melt dots flush + smear-blur the local pattern smooth (marver/press)
+  withWrap(tx, (x) => {
+    tctx.save();
+    tctx.beginPath(); tctx.arc(x, clamp(ty, 0, TH), rad, 0, 7); tctx.clip();
+    tctx.globalAlpha = 0.5;
+    const o = [[-2,0],[2,0],[0,-2],[0,2],[-1,-1],[1,1]];
+    for (const [ox, oy] of o) tctx.drawImage(tex, ox, oy);
+    tctx.restore();
+  });
+  tctx.globalAlpha = 1;
+}
+
+function coat(col) {
+  tctx.globalCompositeOperation = "source-over";
+  tctx.fillStyle = col;
+  tctx.fillRect(0, 0, TW, TH);
+  // subtle vertical shading for realism
+  const g = tctx.createLinearGradient(0, 0, 0, TH);
+  g.addColorStop(0, "rgba(255,255,255,.06)");
+  g.addColorStop(0.5, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,.10)");
+  tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
+}
+function baseFill(col) { pushUndo(); coat(col); }
+
+function resetBead() {
+  undoStack.length = 0;
+  S.encased = 0; S.twistAmt = 0;
+  baseFill("#3a3550");     // bare glass grey-violet
+}
+
+// ---------- color utils ----------
+function hexToRgb(h) {
+  h = h.replace("#", "");
+  return { r: parseInt(h.slice(0,2),16), g: parseInt(h.slice(2,4),16), b: parseInt(h.slice(4,6),16) };
+}
+function hexA(hex, a) {
+  const c = hexToRgb(hex);
+  return `rgba(${c.r},${c.g},${c.b},${a})`;
+}
+function shade(hex, amt) {
+  const c = hexToRgb(hex);
+  const f = amt < 0 ? 0 : 255, t = Math.abs(amt);
+  return `rgb(${Math.round(lerp(c.r,f,t))},${Math.round(lerp(c.g,f,t))},${Math.round(lerp(c.b,f,t))})`;
+}
+
+// ---------- Render loop ----------
+let flamePhase = 0;
+function render(dt) {
+  // heat model
+  const torching = S.torch || spaceDown;
+  const target = torching ? 0.55 + S.flame * 0.45 : 0;
+  const rate = torching ? 0.9 : 0.55;
+  S.heat += (target - S.heat) * Math.min(1, rate * dt);
+  S.heat = clamp(S.heat, 0, 1);
+
+  // rotation
+  if (S.spin) S.rot = mod(S.rot + S.spinSpeed * 0.28 * dt, 1);
+
+  updateHeatUI();
+
+  // ---- draw stage background & torch ----
+  sctx.clearRect(0, 0, VW, VH);
+  drawBackdrop();
+  flamePhase += dt * 8;
+  drawTorch(torching);
+
+  // ---- mandrel rod ----
+  drawMandrel();
+
+  // ---- build bead pixels ----
+  buildBead();
+  sctx.drawImage(bead, geom.x0, geom.y0);
+
+  // glow halo when molten
+  if (S.heat > 0.25) {
+    sctx.save();
+    sctx.globalCompositeOperation = "lighter";
+    const gx = geom.x0 + geom.bw/2, gy = geom.y0 + geom.cy;
+    const gr = geom.Rmax * 2.6;
+    const gg = sctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+    const a = (S.heat - 0.25) * 0.5;
+    gg.addColorStop(0, `rgba(255,120,40,${a})`);
+    gg.addColorStop(1, "rgba(255,120,40,0)");
+    sctx.fillStyle = gg;
+    sctx.beginPath(); sctx.arc(gx, gy, gr, 0, 7); sctx.fill();
+    sctx.restore();
+  }
+  updateBadge();
+
+  if (performance.now() < coldMsgUntil) {
+    sctx.save();
+    sctx.globalAlpha = 0.92;
+    sctx.font = "600 16px 'Segoe UI', sans-serif";
+    sctx.textAlign = "center";
+    sctx.fillStyle = "#7fb0ff";
+    sctx.fillText("🧊 too cold to move glass — hold Space / torch on", VW/2, geom.y0 - 14);
+    sctx.restore();
+  }
+}
+
+function drawBackdrop() {
+  // workbench surface line + graphite pad hint
+  const g = sctx.createLinearGradient(0, VH*0.6, 0, VH);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,.35)");
+  sctx.fillStyle = g; sctx.fillRect(0, VH*0.6, VW, VH*0.4);
+}
+
+function drawTorch(on) {
+  // torch head sits at the left, flame points right toward the bead
+  const ty = geom.y0 + geom.cy;
+  const tx = geom.x0 - 40;
+  // body
+  sctx.fillStyle = "#3b4048";
+  sctx.fillRect(6, ty - 12, tx - 6, 24);
+  sctx.fillStyle = "#565c66";
+  sctx.fillRect(6, ty - 6, tx - 6, 12);
+  sctx.fillStyle = "#2b2f36";
+  sctx.fillRect(tx - 10, ty - 15, 14, 30);
+
+  // flame
+  const len = (on ? 1 : 0.28) * (0.6 + S.flame*0.7) * (geom.x0 - tx) * 1.9;
+  const baseX = tx + 4;
+  const wob = Math.sin(flamePhase) * 3 + Math.sin(flamePhase*1.7) * 2;
+  // outer flame
+  const layers = [
+    { l: len,        h: 20, c: "rgba(90,120,255,0.30)" },
+    { l: len*0.9,    h: 15, c: "rgba(120,150,255,0.5)" },
+    { l: len*0.66,   h: 10, c: "rgba(180,210,255,0.85)" },
+    { l: len*0.42,   h: 6,  c: "rgba(230,240,255,0.95)" },
+  ];
+  sctx.save();
+  sctx.globalCompositeOperation = "lighter";
+  layers.forEach(f => {
+    sctx.fillStyle = f.c;
+    sctx.beginPath();
+    sctx.moveTo(baseX, ty - f.h);
+    sctx.quadraticCurveTo(baseX + f.l*0.5, ty - f.h + wob, baseX + f.l, ty + wob*0.4);
+    sctx.quadraticCurveTo(baseX + f.l*0.5, ty + f.h + wob, baseX, ty + f.h);
+    sctx.closePath(); sctx.fill();
+  });
+  sctx.restore();
+}
+
+function drawMandrel() {
+  const ty = geom.y0 + geom.cy;
+  const g = sctx.createLinearGradient(0, ty-3, 0, ty+3);
+  g.addColorStop(0, "#c9ccd2"); g.addColorStop(0.5, "#8a8f98"); g.addColorStop(1, "#5c616b");
+  sctx.fillStyle = g;
+  sctx.fillRect(geom.x0 - 4, ty - 2.5, geom.bw + 90, 5);
+  // handle end at right
+  sctx.fillStyle = "#6b4a2a";
+  sctx.fillRect(geom.x0 + geom.bw + 70, ty - 6, 40, 12);
+}
+
+// core: wrap texture onto shaded barrel via ImageData
+let texData = null;
+function buildBead() {
+  const bw = geom.bw, bh = geom.bh;
+  texData = tctx.getImageData(0, 0, TW, TH).data;
+  const img = bctx.createImageData(bw, bh);
+  const d = img.data;
+  const Rmax = geom.Rmax, cy = geom.cy;
+  const ax0 = geom.ax0, ax1 = geom.ax1, axw = ax1 - ax0;
+  const rotFrac = S.rot;
+  const heat = S.heat;
+  const gloss = 0.35 + S.encased * 0.4;
+  const TWO_PI = Math.PI * 2;
+
+  // precompute profile per column
+  const Rcol = new Float32Array(bw);
+  for (let x = 0; x < bw; x++) {
+    const t = (x - ax0) / axw;
+    Rcol[x] = (t < 0 || t > 1) ? -1 : profile(t) * Rmax;
+  }
+
+  for (let x = 0; x < bw; x++) {
+    const R = Rcol[x];
+    if (R <= 0.5) continue;
+    const t = (x - ax0) / axw;
+    const tyBase = clamp(t, 0, 1) * (TH - 1);
+    const tyRow = tyBase | 0;
+    const rowOff = tyRow * TW;
+    // slight end darkening (axial shading)
+    const axShade = 1 - Math.pow(Math.abs(t*2-1), 6) * 0.25;
+    for (let y = 0; y < bh; y++) {
+      const dy = y - cy;
+      if (dy < -R || dy > R) continue;
+      const sinA = dy / R;
+      const ang = Math.asin(clamp(sinA, -1, 1));
+      const cosA = Math.cos(ang);
+      // texture sample
+      let u = rotFrac + ang / TWO_PI;
+      u = u - Math.floor(u);
+      const tx = (u * TW) | 0;
+      const si = (rowOff + tx) * 4;
+      let r = texData[si], g = texData[si+1], b = texData[si+2];
+
+      // cylindrical shading: bright center, dark edges
+      let sh = (0.30 + 0.70 * cosA) * axShade;
+      // specular highlight (light from upper-left-ish, angle ~ -0.6)
+      const spec = Math.pow(Math.max(0, cosA), 8) * gloss * (0.6 + (ang < 0 ? 0.5 : 0));
+      // fresnel rim
+      const rim = Math.pow(1 - cosA, 3) * 0.25;
+
+      r = r * sh + 255 * spec + 40 * rim;
+      g = g * sh + 255 * spec + 30 * rim;
+      b = b * sh + 255 * spec + 60 * rim;
+
+      // molten glow (emissive orange) — kept gentle so colours stay readable
+      if (heat > 0.05) {
+        const em = heat * (0.45 + 0.55 * cosA);
+        r += 120 * em;
+        g += 52  * em;
+        b += 12  * em;
+      }
+
+      const di = (y * bw + x) * 4;
+      d[di]   = r > 255 ? 255 : r;
+      d[di+1] = g > 255 ? 255 : g;
+      d[di+2] = b > 255 ? 255 : b;
+      d[di+3] = 255;
+    }
+  }
+  bctx.putImageData(img, 0, 0);
+}
+
+// ---------- UI wiring ----------
+function buildUI() {
+  // tools
+  const tt = document.getElementById("tools");
+  TOOLS.forEach(t => {
+    const el = document.createElement("div");
+    el.className = "tool" + (t.id === S.tool ? " active" : "");
+    el.innerHTML = `<span class="ico">${t.ico}</span>${t.name}`;
+    el.onclick = () => { S.tool = t.id; refreshTools(); showTip(t); };
+    el.dataset.id = t.id;
+    tt.appendChild(el);
+  });
+  showTip(TOOLS[0]);
+
+  // swatches
+  const sw = document.getElementById("swatches");
+  PALETTE.forEach((c, i) => {
+    const el = document.createElement("div");
+    el.className = "sw " + c.type + (c === S.color ? " active" : "");
+    el.style.background = c.hex;
+    el.title = c.name;
+    el.onclick = () => { S.color = c; refreshColor(); };
+    el.dataset.i = i;
+    sw.appendChild(el);
+  });
+  refreshColor();
+
+  // shapes
+  const sh = document.getElementById("shapes");
+  SHAPES.forEach(name => {
+    const el = document.createElement("div");
+    el.className = "shape" + (name === S.shape ? " active" : "");
+    el.textContent = name;
+    el.onclick = () => { S.shape = name; [...sh.children].forEach(c => c.classList.toggle("active", c.textContent === name)); };
+    sh.appendChild(el);
+  });
+}
+function refreshTools() {
+  document.querySelectorAll("#tools .tool").forEach(el =>
+    el.classList.toggle("active", el.dataset.id === S.tool));
+}
+function refreshColor() {
+  document.querySelectorAll("#swatches .sw").forEach(el =>
+    el.classList.toggle("active", PALETTE[+el.dataset.i] === S.color));
+  document.getElementById("curChip").style.background = S.color.hex;
+  document.getElementById("curName").textContent = S.color.name;
+  document.getElementById("curType").textContent =
+    S.color.type === "trans" ? "transparent" : S.color.type === "special" ? "silver/reactive glass" : "opaque";
+}
+function showTip(t) {
+  document.getElementById("tips").innerHTML =
+    `<b style="color:var(--text)">${t.name}</b> — ${t.tip}`;
+}
+function updateHeatUI() {
+  document.getElementById("heatFill").style.width = (S.heat * 100).toFixed(0) + "%";
+  const st = document.getElementById("heatState");
+  let label, cls;
+  if (S.heat < 0.25) { label = "cold — glass is set, add work but it won't move"; cls = "cold"; }
+  else if (S.heat < 0.6) { label = "working temp — good for dots & stringer"; cls = "work"; }
+  else { label = "molten — rake, twist & shape now"; cls = "hot"; }
+  st.innerHTML = `state: <b class="${cls}">${label}</b>`;
+}
+function updateBadge() {
+  document.getElementById("badge").innerHTML =
+    `<b>${S.shape}</b> bead · rot ${(S.rot*360|0)}° · heat ${(S.heat*100|0)}%` +
+    (S.encased ? ` · encased` : "");
+}
+
+// sliders / toggles
+function bindUI() {
+  const bind = (id, fn) => document.getElementById(id).addEventListener("input", fn);
+  bind("brush", e => { S.brush = +e.target.value; document.getElementById("brushVal").textContent = S.brush; });
+  bind("opacity", e => { S.opacity = +e.target.value/100; document.getElementById("opacityVal").textContent = e.target.value + "%"; });
+  bind("flame", e => { S.flame = +e.target.value/100; document.getElementById("flameVal").textContent = e.target.value + "%"; });
+  bind("spinSpeed", e => { S.spinSpeed = +e.target.value/10; document.getElementById("spinVal").textContent = S.spinSpeed.toFixed(1) + "×"; });
+  document.getElementById("spin").addEventListener("change", e => S.spin = e.target.checked);
+  document.getElementById("torchOn").addEventListener("change", e => S.torch = e.target.checked);
+
+  document.getElementById("rotL").onclick = () => S.rot = mod(S.rot - 0.06, 1);
+  document.getElementById("rotR").onclick = () => S.rot = mod(S.rot + 0.06, 1);
+
+  document.getElementById("undo").onclick = undo;
+  document.getElementById("clear").onclick = () => { pushUndo(); baseFill("#3a3550"); S.encased = 0; };
+  document.getElementById("newBead").onclick = resetBead;
+  document.getElementById("save").onclick = savePNG;
+}
+
+function savePNG() {
+  // render bead only onto a clean canvas for export
+  const out = document.createElement("canvas");
+  out.width = geom.bw; out.height = geom.bh;
+  const o = out.getContext("2d");
+  o.fillStyle = "#15111c"; o.fillRect(0,0,out.width,out.height);
+  o.drawImage(bead, 0, 0);
+  const a = document.createElement("a");
+  a.download = "lampwork-bead.png";
+  a.href = out.toDataURL("image/png");
+  a.click();
+}
+
+// ---------- Pointer interaction ----------
+let drawing = false, spaceDown = false, lastPt = null, rotateDrag = null;
+
+function actAt(mx, my, dxScreen, dyScreen) {
+  const p = screenToTex(mx, my);
+  const col = S.color.hex;
+  const rad = S.brush;
+  const alpha = S.opacity;
+
+  switch (S.tool) {
+    case "rotate": return; // handled separately
+    case "base":
+      // dip-coat the whole bead in the selected glass
+      pushUndoOnce();
+      coat(col);
+      break;
+    case "dot":
+      if (p) { pushUndoOnce(); paintDot(p.tx, p.ty, col, rad, alpha); }
+      break;
+    case "frit":
+      if (p) { pushUndoOnce(); paintFrit(p.tx, p.ty, col, rad); }
+      break;
+    case "stringer":
+      if (p) { pushUndoOnce(); paintLineSeg(p.tx, p.ty, col, Math.max(2, rad*0.28), alpha); }
+      break;
+    case "wigwag":
+      if (p) { pushUndoOnce(); wigwagSeg(p.tx, p.ty, dxScreen, dyScreen, col, rad); }
+      break;
+    case "implode":
+      if (p && S.heat > 0.45) { pushUndoOnce(); implodeAt(p.tx, p.ty, col); }
+      else if (p) coldFlash();
+      break;
+    case "compress":
+      if (p && S.heat > 0.35) { pushUndoOnce(); compressAt(p.tx, p.ty, rad); }
+      else if (p) coldFlash();
+      break;
+    case "rake":
+      if (p && S.heat > 0.35) { pushUndoOnce(); rakeAt(p.tx, p.ty, dxScreen, dyScreen, rad); }
+      else if (p) coldFlash();
+      break;
+    case "encase":
+      pushUndoOnce();
+      S.encased = Math.min(1, S.encased + 0.12);
+      // faint clear glaze onto tex
+      tctx.fillStyle = hexA(S.color.type==="trans"? S.color.hex : "#cfe8ef", 0.05);
+      tctx.fillRect(0,0,TW,TH);
+      break;
+    case "twist":
+      if (S.heat > 0.5) { applyTwist(0.015 * (dxScreen>=0?1:-1)); }
+      else coldFlash();
+      break;
+  }
+}
+
+// only snapshot once per stroke
+let strokeSnapshotted = false;
+function pushUndoOnce(){ if(!strokeSnapshotted){ pushUndo(); strokeSnapshotted = true; } }
+
+let coldMsgUntil = 0;
+function coldFlash(){ coldMsgUntil = performance.now() + 700; }
+
+function getPt(e) {
+  const r = stage.getBoundingClientRect();
+  const cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
+  const cy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
+  return { x: cx, y: cy };
+}
+
+stage.addEventListener("pointerdown", e => {
+  stage.setPointerCapture(e.pointerId);
+  const p = getPt(e);
+  drawing = true; strokeSnapshotted = false; lastLine = null; lastPt = p;
+  wwPrev = null; wwLastPt = null;
+  if (S.tool === "rotate") { rotateDrag = { x: p.x, rot: S.rot }; return; }
+  actAt(p.x, p.y, 0, 0);
+});
+stage.addEventListener("pointermove", e => {
+  const p = getPt(e);
+  if (S.tool === "rotate" && rotateDrag) {
+    const dx = p.x - rotateDrag.x;
+    S.rot = mod(rotateDrag.rot - dx / (geom.bw * 0.9), 1);
+    return;
+  }
+  if (!drawing) { lastPt = p; return; }
+  const dx = p.x - (lastPt?.x ?? p.x), dy = p.y - (lastPt?.y ?? p.y);
+  actAt(p.x, p.y, dx, dy);
+  lastPt = p;
+});
+function endDraw(e){ drawing = false; rotateDrag = null; lastLine = null; }
+stage.addEventListener("pointerup", endDraw);
+stage.addEventListener("pointercancel", endDraw);
+stage.addEventListener("pointerleave", () => { lastLine = null; });
+
+// scroll on bead to rotate
+stage.addEventListener("wheel", e => {
+  e.preventDefault();
+  S.rot = mod(S.rot + Math.sign(e.deltaY) * 0.03, 1);
+}, { passive: false });
+
+// keyboard
+window.addEventListener("keydown", e => {
+  if (e.code === "Space") { spaceDown = true; e.preventDefault(); }
+  if (e.key === "z" || e.key === "Z") undo();
+});
+window.addEventListener("keyup", e => { if (e.code === "Space") spaceDown = false; });
+
+// ---------- boot ----------
+buildUI();
+bindUI();
+layout();
+resetBead();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  render(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
